@@ -26,7 +26,7 @@ import MSP from "@/js/msp";
 import MSPCodes, { MSP2TextType } from "@/js/msp/MSPCodes";
 import { mspHelper } from "@/js/msp/MSPHelper";
 import semver from "semver";
-import { API_VERSION_1_46 } from "@/js/data_storage";
+import { API_VERSION_1_46, API_VERSION_1_50 } from "@/js/data_storage";
 import { useReboot } from "@/composables/useReboot";
 import type { LedColor, LedConfigValues, LedStripEntry, LedStripProfile } from "@/stores/fc.types";
 
@@ -264,13 +264,11 @@ export function useLedStrip() {
             return;
         }
 
-        if (fcStore.ledStripAdvanced !== false) {
-            try {
-                await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_COUNT, false);
-            } catch {
-                fcStore.ledStripProfileCount = 1;
-                fcStore.ledStripMultiProfileSupported = false;
-            }
+        if (fcStore.ledStripAdvanced !== false && semver.gte(fcStore.config.apiVersion, API_VERSION_1_50)) {
+            await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_COUNT, false);
+        } else {
+            fcStore.ledStripProfileCount = 1;
+            fcStore.ledStripMultiProfileSupported = false;
         }
 
         if (fcStore.ledStripMultiProfileSupported) {
@@ -279,11 +277,7 @@ export function useLedStrip() {
             }
             for (let i = 0; i < fcStore.ledStripProfileCount; i++) {
                 fcStore.ledStripProfileNameRequest = i;
-                try {
-                    await MSP.promise(MSPCodes.MSP2_GET_TEXT, [MSP2TextType.LED_STRIP_PROFILE_NAME, i]);
-                } catch {
-                    fcStore.ledStripProfileNames[i] = fcStore.ledStripProfileNames[i] ?? "";
-                }
+                await MSP.promise(MSPCodes.MSP2_GET_TEXT, [MSP2TextType.LED_STRIP_PROFILE_NAME, i]);
             }
             editProfile.value = options?.preserveEditProfile ?? LED_PROFILE_STATUS;
             applyProfileToWorkingState(fcStore, editProfile.value);

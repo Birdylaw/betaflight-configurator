@@ -48,6 +48,21 @@ describe("LED load and save", () => {
         },
     );
 
+    it("does not send LED profile MSP below API 1.50", async () => {
+        const fc = setupLedStore();
+        fc.ledStripMultiProfileSupported = true;
+        fc.ledStripProfileCount = 3;
+        vi.mocked(MSP.promise).mockImplementation(async (code) => {
+            if (code === MSPCodes.MSP2_GET_LED_STRIP_CONFIG_VALUES) fc.ledConfigValuesLoaded = true;
+        });
+        await useLedStrip().loadData();
+        const codes = vi.mocked(MSP.promise).mock.calls.map(([code]) => code);
+        expect(codes).not.toContain(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_COUNT);
+        expect(codes).not.toContain(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_CONFIG);
+        expect(fc.ledStripProfileCount).toBe(1);
+        expect(fc.ledStripMultiProfileSupported).toBe(false);
+    });
+
     it("loads config values on Basic firmware and saves unchanged bytes idempotently", async () => {
         const fc = setupLedStore();
         fc.ledStripAdvanced = false;
