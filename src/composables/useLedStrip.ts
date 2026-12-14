@@ -33,9 +33,11 @@ import type { LedColor, LedConfigValues, LedStripEntry, LedStripProfile } from "
 export const LED_PROFILE_RACE = 0;
 export const LED_PROFILE_BEACON = 1;
 export const LED_PROFILE_STATUS = 2;
-export const LED_BLINK_PATTERN_ALTERNATE = 1;
-export const LED_BLINK_PATTERN_BEACON = 3;
-const LED_BLINK_PATTERN_DOUBLE_DEPRECATED = 2;
+export const LED_PROFILE_RENDERER_OVERLAY = 0;
+export const LED_PROFILE_RENDERER_SIMPLE = 1;
+export const LED_BLINK_PATTERN_AUTO = 0;
+export const LED_BLINK_PATTERN_FLASH = 1;
+export const LED_BLINK_PATTERN_DOUBLE = 2;
 const PROFILE_I18N_KEYS = ["ledStripProfileRace", "ledStripProfileBeacon", "ledStripProfileStatus"];
 
 function cloneLedData<T>(data: T): T {
@@ -49,20 +51,15 @@ function createEmptyProfile(): LedStripProfile {
         colors: [],
         modeColors: [],
         brightness: 0,
-        larsonFreq: 0,
+        larsonStep: 0,
         rainbowDelta: 0,
         rainbowFreq: 0,
-        blinkPeriod: 0,
-        blinkOnMs: 0,
         blinkPattern: 0,
         blinkFlashMs: 0,
         blinkGapMs: 0,
         blinkPauseMs: 0,
+        renderer: LED_PROFILE_RENDERER_OVERLAY,
     };
-}
-
-function migrateBlinkPattern(pattern: number) {
-    return pattern === LED_BLINK_PATTERN_DOUBLE_DEPRECATED ? LED_BLINK_PATTERN_BEACON : pattern;
 }
 
 /** One cell of the LED strip tab's 16x16 grid. `wireNumber` is "" when the cell is not wired. */
@@ -272,8 +269,15 @@ export function useLedStrip() {
         }
 
         if (fcStore.ledStripMultiProfileSupported) {
+            const ledCount = fcStore.ledStrip.length;
+            const ledChunk = 32;
             for (let i = 0; i < fcStore.ledStripProfileCount; i++) {
-                await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_CONFIG, [i]);
+                for (let start = 0; start < ledCount; start += ledChunk) {
+                    await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_CONFIG, [i, 0, start]);
+                }
+                await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_CONFIG, [i, 1, 0]);
+                await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_CONFIG, [i, 2, 0]);
+                await MSP.promise(MSPCodes.MSP2_GET_LED_STRIP_PROFILE_CONFIG, [i, 3, 0]);
             }
             for (let i = 0; i < fcStore.ledStripProfileCount; i++) {
                 fcStore.ledStripProfileNameRequest = i;
@@ -411,10 +415,10 @@ export function useLedStrip() {
         fcStore.ledStripProfileNames[profileIndex] = name.slice(0, 8);
     }
 
-    function getProfileEffectiveLarsonFreq() {
-        const profileValue = currentProfile().larsonFreq;
+    function getProfileEffectiveLarsonStep() {
+        const profileValue = currentProfile().larsonStep;
         if (profileValue > 0) return profileValue;
-        return fcStore.ledConfigValues.larson_freq ?? 15;
+        return fcStore.ledConfigValues.larson_step ?? 15;
     }
 
     function getProfileEffectiveRainbowDelta() {
@@ -437,35 +441,45 @@ export function useLedStrip() {
 
     function getProfileEffectiveBlinkPattern() {
         const profileValue = currentProfile().blinkPattern;
-        if (profileValue > 0) return migrateBlinkPattern(profileValue);
-        return migrateBlinkPattern(fcStore.ledConfigValues.blink_pattern ?? LED_BLINK_PATTERN_ALTERNATE);
+        if (profileValue === LED_BLINK_PATTERN_FLASH || profileValue === LED_BLINK_PATTERN_DOUBLE) {
+            return profileValue;
+        }
+        const master = fcStore.ledConfigValues.blink_pattern ?? LED_BLINK_PATTERN_DOUBLE;
+        if (master === LED_BLINK_PATTERN_FLASH || master === LED_BLINK_PATTERN_DOUBLE) {
+            return master;
+        }
+        return LED_BLINK_PATTERN_DOUBLE;
     }
 
     function getProfileEffectiveBlinkFlashMs() {
         const profileValue = currentProfile().blinkFlashMs;
         if (profileValue >= 20) return profileValue;
-        return fcStore.ledConfigValues.blink_flash_ms ?? 120;
+        return fcStore.ledConfigValues.blink_flash_ms ?? 100;
     }
 
     function getProfileEffectiveBlinkGapMs() {
         const profileValue = currentProfile().blinkGapMs;
         if (profileValue >= 20) return profileValue;
-        return fcStore.ledConfigValues.blink_gap_ms ?? 120;
+        return fcStore.ledConfigValues.blink_gap_ms ?? 100;
     }
 
     function getProfileEffectiveBlinkPauseMs() {
-        const minPause = getProfileEffectiveBlinkPattern() === LED_BLINK_PATTERN_ALTERNATE ? 100 : 200;
+        const minPause = getProfileEffectiveBlinkPattern() === LED_BLINK_PATTERN_FLASH ? 100 : 200;
         const profileValue = currentProfile().blinkPauseMs;
         if (profileValue >= minPause) return profileValue;
-        return Math.max(minPause, fcStore.ledConfigValues.blink_pause_ms ?? 2000);
+        return Math.max(minPause, fcStore.ledConfigValues.blink_pause_ms ?? 1300);
+    }
+
+    function getProfileRenderer() {
+        return currentProfile().renderer ?? LED_PROFILE_RENDERER_OVERLAY;
     }
 
     function setProfileBrightness(value: number) {
         currentProfile().brightness = value;
     }
 
-    function setProfileLarsonFreq(value: number) {
-        currentProfile().larsonFreq = value;
+    function setProfileLarsonStep(value: number) {
+        currentProfile().larsonStep = value;
     }
 
     function setProfileRainbowDelta(value: number) {
@@ -477,7 +491,11 @@ export function useLedStrip() {
     }
 
     function setProfileBlinkPattern(value: number) {
-        currentProfile().blinkPattern = migrateBlinkPattern(value);
+        currentProfile().blinkPattern = value;
+    }
+
+    function setProfileRenderer(value: number) {
+        currentProfile().renderer = value;
     }
 
     function setProfileBlinkFlashMs(value: number) {
@@ -528,21 +546,23 @@ export function useLedStrip() {
         getProfileName,
         setProfileName,
         getProfileBrightnessForDisplay,
-        getProfileEffectiveLarsonFreq,
+        getProfileEffectiveLarsonStep,
         getProfileEffectiveRainbowDelta,
         getProfileEffectiveRainbowFreq,
         getProfileEffectiveBlinkPattern,
         getProfileEffectiveBlinkFlashMs,
         getProfileEffectiveBlinkGapMs,
         getProfileEffectiveBlinkPauseMs,
+        getProfileRenderer,
         setProfileBrightness,
-        setProfileLarsonFreq,
+        setProfileLarsonStep,
         setProfileRainbowDelta,
         setProfileRainbowFreq,
         setProfileBlinkPattern,
         setProfileBlinkFlashMs,
         setProfileBlinkGapMs,
         setProfileBlinkPauseMs,
+        setProfileRenderer,
         findLed,
         getGridPosition,
         buildLedStripFromGrid,

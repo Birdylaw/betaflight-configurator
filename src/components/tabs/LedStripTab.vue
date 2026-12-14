@@ -32,6 +32,13 @@
                             v-model="activeFlightProfile"
                         />
                     </SettingRow>
+                    <SettingRow
+                        v-if="editProfileIndex !== LED_PROFILE_STATUS"
+                        :label="$t('ledStripRendererTitle')"
+                        :help="$t('ledStripRendererHelp')"
+                    >
+                        <USelect size="xs" class="min-w-24" :items="rendererItems" v-model="profileRenderer" />
+                    </SettingRow>
                 </div>
                 <div
                     v-if="editProfileCmsWarningKey"
@@ -137,8 +144,8 @@
                     <div class="slider-container" v-show="modifiers.larsonScanner">
                         <span v-html="$t('ledStripLarsonFreqSliderTitle')"></span>
                         <div class="slider-control">
-                            <span class="slider-value">{{ larsonFreq }}</span>
-                            <USlider v-model="larsonFreq" :min="1" :max="255" class="w-40" />
+                            <span class="slider-value">{{ larsonStep }}</span>
+                            <USlider v-model="larsonStep" :min="1" :max="255" class="w-40" />
                             <HelpIcon :text="$t('ledStripLarsonFreqSliderHelp')" />
                         </div>
                     </div>
@@ -164,7 +171,7 @@
                                 <HelpIcon :text="$t('ledStripBlinkFlashSliderHelp')" />
                             </div>
                         </div>
-                        <div class="slider-container" v-show="blinkPattern === LED_BLINK_PATTERN_BEACON">
+                        <div class="slider-container" v-show="blinkPattern === LED_BLINK_PATTERN_DOUBLE">
                             <span v-html="$t('ledStripBlinkGapSliderTitle')"></span>
                             <div class="slider-control">
                                 <span class="slider-value">{{ blinkGapMs }}</span>
@@ -178,8 +185,8 @@
                                 <span class="slider-value">{{ blinkPauseMs }}</span>
                                 <USlider
                                     v-model="blinkPauseMs"
-                                    :min="blinkPattern === LED_BLINK_PATTERN_ALTERNATE ? 100 : 200"
-                                    :max="5000"
+                                    :min="blinkPattern === LED_BLINK_PATTERN_FLASH ? 100 : 200"
+                                    :max="2000"
                                     :step="50"
                                     class="w-40"
                                 />
@@ -417,8 +424,10 @@ import {
     LED_PROFILE_RACE,
     LED_PROFILE_BEACON,
     LED_PROFILE_STATUS,
-    LED_BLINK_PATTERN_ALTERNATE,
-    LED_BLINK_PATTERN_BEACON,
+    LED_PROFILE_RENDERER_OVERLAY,
+    LED_PROFILE_RENDERER_SIMPLE,
+    LED_BLINK_PATTERN_FLASH,
+    LED_BLINK_PATTERN_DOUBLE,
     type LedGridCell,
     type LedModeColorSelection,
 } from "@/composables/useLedStrip";
@@ -474,21 +483,23 @@ const {
     getProfileName,
     setProfileName,
     getProfileBrightnessForDisplay,
-    getProfileEffectiveLarsonFreq,
+    getProfileEffectiveLarsonStep,
     getProfileEffectiveRainbowDelta,
     getProfileEffectiveRainbowFreq,
     getProfileEffectiveBlinkPattern,
     getProfileEffectiveBlinkFlashMs,
     getProfileEffectiveBlinkGapMs,
     getProfileEffectiveBlinkPauseMs,
+    getProfileRenderer,
     setProfileBrightness,
-    setProfileLarsonFreq,
+    setProfileLarsonStep,
     setProfileRainbowDelta,
     setProfileRainbowFreq,
     setProfileBlinkPattern,
     setProfileBlinkFlashMs,
     setProfileBlinkGapMs,
     setProfileBlinkPauseMs,
+    setProfileRenderer,
     switchEditProfile,
 } = useLedStrip();
 
@@ -539,11 +550,11 @@ const isColorSlidersOpen = ref(false);
 const brightness = ref(50);
 const rainbowDelta = ref(0);
 const rainbowFreq = ref(1);
-const larsonFreq = ref(15);
-const blinkPattern = ref(LED_BLINK_PATTERN_ALTERNATE);
-const blinkFlashMs = ref(120);
-const blinkGapMs = ref(120);
-const blinkPauseMs = ref(2000);
+const larsonStep = ref(15);
+const blinkPattern = ref(LED_BLINK_PATTERN_DOUBLE);
+const blinkFlashMs = ref(100);
+const blinkGapMs = ref(100);
+const blinkPauseMs = ref(1300);
 const applyingConfigValues = ref(false);
 
 // Snapshot the grid, not fcStore.ledStrip: the strip is rebuilt from the grid on every edit, and
@@ -564,11 +575,12 @@ const serializeLedState = () =>
         brightness: brightness.value,
         rainbowDelta: rainbowDelta.value,
         rainbowFreq: rainbowFreq.value,
-        larsonFreq: larsonFreq.value,
+        larsonStep: larsonStep.value,
         blinkPattern: blinkPattern.value,
         blinkFlashMs: blinkFlashMs.value,
         blinkGapMs: blinkGapMs.value,
         blinkPauseMs: blinkPauseMs.value,
+        renderer: getProfileRenderer(),
         editProfile: editProfile.value,
         activeFlightProfile: activeFlightProfile.value,
         profileNames: [...(fcStore.ledStripProfileNames || [])],
@@ -600,9 +612,19 @@ const profileSelectItems = computed(() =>
 );
 
 const blinkPatternItems = computed(() => [
-    { label: t("ledStripBlinkPatternAlternate"), value: LED_BLINK_PATTERN_ALTERNATE },
-    { label: t("ledStripBlinkPatternBeacon"), value: LED_BLINK_PATTERN_BEACON },
+    { label: t("ledStripBlinkPatternAlternate"), value: LED_BLINK_PATTERN_FLASH },
+    { label: t("ledStripBlinkPatternBeacon"), value: LED_BLINK_PATTERN_DOUBLE },
 ]);
+
+const rendererItems = computed(() => [
+    { label: t("ledStripRendererSimple"), value: LED_PROFILE_RENDERER_SIMPLE },
+    { label: t("ledStripRendererOverlay"), value: LED_PROFILE_RENDERER_OVERLAY },
+]);
+
+const profileRenderer = computed({
+    get: () => getProfileRenderer(),
+    set: (value: number) => setProfileRenderer(value),
+});
 
 const editProfileIndex = computed({
     get: () => editProfile.value,
@@ -806,7 +828,7 @@ function loadConfigValues() {
         brightness.value = getProfileBrightnessForDisplay();
         rainbowDelta.value = getProfileEffectiveRainbowDelta();
         rainbowFreq.value = getProfileEffectiveRainbowFreq();
-        larsonFreq.value = getProfileEffectiveLarsonFreq();
+        larsonStep.value = getProfileEffectiveLarsonStep();
         blinkPattern.value = getProfileEffectiveBlinkPattern();
         blinkFlashMs.value = getProfileEffectiveBlinkFlashMs();
         blinkGapMs.value = getProfileEffectiveBlinkGapMs();
@@ -815,11 +837,11 @@ function loadConfigValues() {
         brightness.value = ledConfigValues.value?.brightness ?? 50;
         rainbowDelta.value = ledConfigValues.value?.rainbow_delta ?? 0;
         rainbowFreq.value = ledConfigValues.value?.rainbow_freq ?? 1;
-        larsonFreq.value = ledConfigValues.value?.larson_freq ?? 15;
-        blinkPattern.value = ledConfigValues.value?.blink_pattern ?? LED_BLINK_PATTERN_ALTERNATE;
-        blinkFlashMs.value = ledConfigValues.value?.blink_flash_ms ?? 120;
-        blinkGapMs.value = ledConfigValues.value?.blink_gap_ms ?? 120;
-        blinkPauseMs.value = ledConfigValues.value?.blink_pause_ms ?? 2000;
+        larsonStep.value = ledConfigValues.value?.larson_step ?? 15;
+        blinkPattern.value = ledConfigValues.value?.blink_pattern ?? LED_BLINK_PATTERN_DOUBLE;
+        blinkFlashMs.value = ledConfigValues.value?.blink_flash_ms ?? 100;
+        blinkGapMs.value = ledConfigValues.value?.blink_gap_ms ?? 100;
+        blinkPauseMs.value = ledConfigValues.value?.blink_pause_ms ?? 1300;
     }
     applyingConfigValues.value = false;
 }
@@ -1186,13 +1208,13 @@ watch(rainbowDelta, (newValue) => {
     if (newValue !== ledConfigValues.value.rainbow_delta) updateLedConfigValue("rainbow_delta", newValue);
 });
 
-watch(larsonFreq, (newValue) => {
+watch(larsonStep, (newValue) => {
     if (applyingConfigValues.value) return;
     if (multiProfileSupported.value) {
-        setProfileLarsonFreq(newValue);
+        setProfileLarsonStep(newValue);
         return;
     }
-    if (newValue !== ledConfigValues.value.larson_freq) updateLedConfigValue("larson_freq", newValue);
+    if (newValue !== ledConfigValues.value.larson_step) updateLedConfigValue("larson_step", newValue);
 });
 
 watch(blinkPattern, (newValue) => {

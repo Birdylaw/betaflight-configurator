@@ -192,15 +192,14 @@ describe("LED load and save", () => {
             colors: colors(h),
             modeColors: fc.ledModeColors.map((entry) => ({ ...entry })),
             brightness: 0,
-            larsonFreq: 0,
+            larsonStep: 0,
             rainbowDelta: 0,
             rainbowFreq: 0,
-            blinkPeriod: 0,
-            blinkOnMs: 0,
             blinkPattern: 0,
             blinkFlashMs: 0,
             blinkGapMs: 0,
             blinkPauseMs: 0,
+            renderer: 0,
         });
         fc.ledStripProfiles = [profile(30), profile(0), profile(120)];
         fc.ledColors = colors(120);
@@ -209,17 +208,19 @@ describe("LED load and save", () => {
         await saveConfig();
         const calls = vi.mocked(MSP.promise).mock.calls;
         const codes = calls.map(([code]) => code);
-        expect(codes.filter((code) => code === MSPCodes.MSP2_SET_LED_STRIP_PROFILE_CONFIG)).toHaveLength(3);
+        expect(codes.filter((code) => code === MSPCodes.MSP2_SET_LED_STRIP_PROFILE_CONFIG)).toHaveLength(12);
         expect(codes).not.toContain(MSPCodes.MSP_SET_LED_STRIP_CONFIG);
         expect(codes).not.toContain(MSPCodes.MSP_SET_LED_COLORS);
         expect(codes).not.toContain(MSPCodes.MSP_SET_LED_STRIP_MODECOLOR);
         const payloads = calls
             .filter(([code]) => code === MSPCodes.MSP2_SET_LED_STRIP_PROFILE_CONFIG)
             .map(([, bytes]) => Array.from(bytes as number[]));
-        expect(payloads.map((payload) => payload[0])).toEqual([0, 1, 2]);
-        expect(payloads.every((payload) => payload.at(-1) === 2)).toBe(true);
-        const hueAt = (payload: number[]) => payload[1 + 32 * 4] | (payload[1 + 32 * 4 + 1] << 8);
-        expect(payloads.map(hueAt)).toEqual([30, 0, 120]);
+        const colorPayloads = payloads.filter((payload) => payload[1] === 1);
+        const valuePayloads = payloads.filter((payload) => payload[1] === 3);
+        expect(colorPayloads.map((payload) => payload[0])).toEqual([0, 1, 2]);
+        expect(valuePayloads.every((payload) => payload.at(-1) === 2)).toBe(true);
+        const hueAt = (payload: number[]) => payload[3] | (payload[4] << 8);
+        expect(colorPayloads.map(hueAt)).toEqual([30, 0, 120]);
     });
 
     it("does not send unsupported brightness writes to API 1.44", async () => {

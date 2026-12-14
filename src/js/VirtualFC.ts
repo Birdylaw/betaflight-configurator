@@ -65,15 +65,14 @@ function createDefaultLedModeColors(): LedModeColor[] {
 function overlayFields(overrides: Partial<LedStripProfile> = {}): Omit<LedStripProfile, "strip" | "colors" | "modeColors"> {
     return {
         brightness: 0,
-        larsonFreq: 0,
+        larsonStep: 0,
         rainbowDelta: 0,
         rainbowFreq: 0,
-        blinkPeriod: 0,
-        blinkOnMs: 0,
         blinkPattern: 0,
         blinkFlashMs: 0,
         blinkGapMs: 0,
         blinkPauseMs: 0,
+        renderer: 0,
         ...overrides,
     };
 }
@@ -87,7 +86,7 @@ function createVirtualRaceProfile(): LedStripProfile {
         strip,
         colors: createDefaultLedColors(),
         modeColors: createDefaultLedModeColors(),
-        ...overlayFields(),
+        ...overlayFields({ renderer: 1 }),
     };
 }
 
@@ -100,7 +99,7 @@ function createVirtualBeaconProfile(): LedStripProfile {
         strip,
         colors: createDefaultLedColors(),
         modeColors: createDefaultLedModeColors(),
-        ...overlayFields({ blinkPattern: 3, blinkFlashMs: 120, blinkGapMs: 120, blinkPauseMs: 2000 }),
+        ...overlayFields({ renderer: 1, blinkPattern: 2, blinkFlashMs: 100, blinkGapMs: 100, blinkPauseMs: 1300 }),
     };
 }
 
@@ -377,13 +376,11 @@ const VirtualFC = {
             brightness: 100,
             rainbow_delta: 15,
             rainbow_freq: 120,
-            larson_freq: 15,
-            blink_period_ms: 500,
-            blink_on_ms: 250,
-            blink_pattern: 1,
-            blink_flash_ms: 120,
-            blink_gap_ms: 120,
-            blink_pause_ms: 2000,
+            larson_step: 15,
+            blink_pattern: 2,
+            blink_flash_ms: 100,
+            blink_gap_ms: 100,
+            blink_pause_ms: 1300,
         };
         fcStore.ledConfigValuesLoaded = true;
 

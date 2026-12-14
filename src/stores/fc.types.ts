@@ -422,9 +422,7 @@ export interface LedConfigValues {
     brightness?: number;
     rainbow_delta?: number;
     rainbow_freq?: number;
-    larson_freq?: number;
-    blink_period_ms?: number;
-    blink_on_ms?: number;
+    larson_step?: number;
     blink_pattern?: number;
     blink_flash_ms?: number;
     blink_gap_ms?: number;
@@ -436,15 +434,14 @@ export interface LedStripProfile {
     colors: LedColor[];
     modeColors: LedModeColor[];
     brightness: number;
-    larsonFreq: number;
+    larsonStep: number;
     rainbowDelta: number;
     rainbowFreq: number;
-    blinkPeriod: number;
-    blinkOnMs: number;
     blinkPattern: number;
     blinkFlashMs: number;
     blinkGapMs: number;
     blinkPauseMs: number;
+    renderer: number;
 }
 
 export interface McuInfo {

@@ -4376,6 +4376,18 @@
     "ledStripBlinkPatternBeacon": {
         "message": "Double flash"
     },
+    "ledStripRendererTitle": {
+        "message": "Renderer"
+    },
+    "ledStripRendererHelp": {
+        "message": "Simple uses the Race or Beacon color. Overlay uses the LED grid."
+    },
+    "ledStripRendererSimple": {
+        "message": "Simple"
+    },
+    "ledStripRendererOverlay": {
+        "message": "Overlay"
+    },
     "ledStripBlinkFlashSliderTitle": {
         "message": "Flash duration (ms)"
     },
